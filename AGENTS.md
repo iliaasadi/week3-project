@@ -9,6 +9,7 @@ ExpenseSplit is a Kotlin Android app built with Jetpack Compose and Material 3. 
 - Use `GroupStore` for members and expenses. A newly created group starts with zero members, so the workflow must let users add members before recording an expense.
 - Validate the expense title, positive whole-toman amount representable as a `Long`, payer from the current group, and at least one participant from the group. Show errors beside their fields and save only valid expenses. Validate the member name when the user tries to add a member.
 - Build the receipt from the saved expenses. Show the list, total, and the transfers from `SettlementCalculator.calculateTransfers`, resolving member IDs to names. Handle empty groups and groups with no payments to settle.
+- Keep the work focused on the selected group's member form, expense form, and receipt. Preserve entered values if validation fails. Keep the existing in-memory store and dependencies.
 
 ## Locked starter code
 
@@ -25,6 +26,7 @@ Run these commands from the repository root.
 ```
 
 Use `installDebug` when an emulator or Android device is connected. For setup or build failures, read [SETUP.md](SETUP.md).
+Check an empty member name, an incomplete expense, and a valid expense in the selected group. Also check that groups with a balanced expense show the no-debt state.
 
 For the end-to-end check, create a group and add Sara, Ali, and Nima. Submit an incomplete expense and verify that the relevant fields show errors and the receipt stays empty. Then save a 90,000-toman taxi expense paid by Sara and shared by all three. The receipt should list the expense, show a total of 90,000 tomans, and show Ali and Nima each paying Sara 30,000 tomans.
 
