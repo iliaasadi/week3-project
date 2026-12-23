@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,14 +53,21 @@ fun HomeScreen(
 ) {
     val groups = GroupStore.allGroups()
     var showCreateDialog by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
 
     Scaffold(
+        containerColor = colors.surface,
         topBar = {
-            TopAppBar(title = { Text("گروه‌ها") })
+            TopAppBar(
+                title = { Text("گروه‌ها") },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface)
+            )
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showCreateDialog = true }
+                onClick = { showCreateDialog = true },
+                containerColor = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer
             ) {
                 Icon(Icons.Filled.Add, contentDescription = "New group")
             }

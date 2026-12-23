@@ -81,9 +81,11 @@ fun AddExpenseScreen(groupId: String, onBack: () -> Unit, onSaved: () -> Unit) {
     var memberSubmitted by rememberSaveable(groupId) { mutableStateOf(false) }
 
     val total = group.expenses.sumOf { it.amount }
-    val amount = amountText.toLongOrNull()?.takeIf { it > 0 }
+    val amount = amountText.toLongOrNull()
     val amountError = when {
-        amount == null -> "Enter a whole amount greater than zero."
+        amountText.isEmpty() -> "Enter a whole amount greater than zero."
+        amount == null -> "This amount is too large."
+        amount <= 0L -> "Enter a whole amount greater than zero."
         amount > Long.MAX_VALUE - total -> "The total amount is too large."
         else -> null
     }
