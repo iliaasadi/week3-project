@@ -1,25 +1,32 @@
 package com.mse.expensesplit.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +34,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import com.mse.expensesplit.data.Expense
 import com.mse.expensesplit.data.Group
 import com.mse.expensesplit.data.GroupStore
@@ -41,213 +50,304 @@ import com.mse.expensesplit.ui.theme.Dimens
 import java.text.NumberFormat
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupScreen(groupId: String) {
+fun GroupScreen(groupId: String, onBack: () -> Unit, onAddExpense: () -> Unit) {
     val group = GroupStore.groupById(groupId)
-
-    Scaffold(topBar = { TopAppBar(title = { Text(group?.name ?: "گروه") }) }) { padding ->
-        if (group == null) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("گروه پیدا نشد.")
-            }
-        } else {
-            val total = group.expenses.sumOf { it.amount }
-            Column(
-                modifier = Modifier.fillMaxSize()
-                    .padding(padding)
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(Dimens.ScreenPadding),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingLg)
-            ) {
-                GroupMembers(group)
-                HorizontalDivider()
-                ExpenseEditor(group, total)
-                HorizontalDivider()
-                GroupReceipt(group, total)
-            }
-        }
+    ExpensePage(
+        title = "Receipt",
+        onBack = onBack,
+        action = if (group == null) null else ({
+            PrimaryButton("Add expense", onAddExpense, Modifier.fillMaxWidth())
+        })
+    ) {
+        if (group == null) Text("Group not found.") else GroupReceipt(group)
     }
 }
 
 @Composable
-private fun GroupMembers(group: Group) {
-    var showDialog by rememberSaveable(group.id) { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)) {
-        Text("اعضای گروه", style = MaterialTheme.typography.titleLarge)
-        if (group.members.isEmpty()) {
-            Text("هنوز عضوی اضافه نشده است.")
-        } else {
-            Text(group.members.joinToString("، ") { it.name })
-        }
-        SecondaryButton("افزودن عضو", onClick = { showDialog = true })
+fun AddExpenseScreen(groupId: String, onBack: () -> Unit, onSaved: () -> Unit) {
+    val group = GroupStore.groupById(groupId)
+    if (group == null) {
+        ExpensePage("Add expense", onBack) { Text("Group not found.") }
+        return
     }
-    if (showDialog) {
-        AddMemberDialog(
-            onDismiss = { showDialog = false },
-            onAdd = { name ->
-                GroupStore.addMember(group.id, name)
-                showDialog = false
-            }
-        )
-    }
-}
 
-@Composable
-private fun AddMemberDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var submitted by rememberSaveable { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("افزودن عضو") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-                TextInput("نام عضو", name, onValueChange = { name = it })
-                if (submitted && name.isBlank()) FieldError("نام عضو را وارد کنید.")
-            }
-        },
-        confirmButton = {
-            PrimaryButton("افزودن", onClick = {
-                submitted = true
-                if (name.isNotBlank()) onAdd(name.trim())
-            })
-        },
-        dismissButton = { SecondaryButton("انصراف", onClick = onDismiss) }
-    )
-}
+    var title by rememberSaveable(groupId) { mutableStateOf("") }
+    var amountText by rememberSaveable(groupId) { mutableStateOf("") }
+    var payerId by rememberSaveable(groupId) { mutableStateOf<String?>(null) }
+    var participantIds by rememberSaveable(groupId) { mutableStateOf(arrayListOf<String>()) }
+    var submitted by rememberSaveable(groupId) { mutableStateOf(false) }
+    var memberName by rememberSaveable(groupId) { mutableStateOf("") }
+    var memberSubmitted by rememberSaveable(groupId) { mutableStateOf(false) }
 
-@Composable
-private fun ExpenseEditor(group: Group, total: Long) {
-    var title by rememberSaveable(group.id) { mutableStateOf("") }
-    var amountText by rememberSaveable(group.id) { mutableStateOf("") }
-    var payerId by rememberSaveable(group.id) { mutableStateOf<String?>(null) }
-    var participantIds by rememberSaveable(group.id) { mutableStateOf(arrayListOf<String>()) }
-    var submitted by rememberSaveable(group.id) { mutableStateOf(false) }
-
+    val total = group.expenses.sumOf { it.amount }
     val amount = amountText.toLongOrNull()?.takeIf { it > 0 }
     val amountError = when {
-        amount == null -> "مبلغ باید یک عدد صحیح مثبت در محدوده مجاز باشد."
-        amount > Long.MAX_VALUE - total -> "جمع هزینه‌ها از محدوده مجاز بیشتر می‌شود."
+        amount == null -> "Enter a whole amount greater than zero."
+        amount > Long.MAX_VALUE - total -> "The total amount is too large."
         else -> null
     }
     val payer = group.members.firstOrNull { it.id == payerId }
     val participants = group.members.filter { it.id in participantIds }
-    val hasDuplicateNames = group.members.map { it.name }.toSet().size != group.members.size
+    val duplicateNames = group.members.groupingBy { it.name }.eachCount().filterValues { it > 1 }
     val payerOptions = group.members.mapIndexed { index, member ->
-        val label = if (hasDuplicateNames) "${index + 1}. ${member.name}" else member.name
+        val label = if (duplicateNames.isEmpty()) member.name else "${index + 1}. ${member.name}"
         label to member.id
     }.toMap()
     val selectedPayer = payerOptions.entries.firstOrNull { it.value == payerId }?.key
 
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingMd)) {
-        Text("ثبت هزینه", style = MaterialTheme.typography.titleLarge)
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-            TextInput("عنوان هزینه", title, onValueChange = { title = it })
-            if (submitted && title.isBlank()) FieldError("عنوان هزینه را وارد کنید.")
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-            NumberInput("مبلغ (تومان)", amountText, onValueChange = { amountText = it })
-            if (submitted && amountError != null) FieldError(amountError)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-            SelectInput(
-                label = "پرداخت‌کننده",
-                options = payerOptions.keys.toList(),
-                selectedOption = selectedPayer,
-                onOptionSelected = { payerId = payerOptions[it] },
-                enabled = payerOptions.isNotEmpty()
-            )
-            if (submitted && payer == null) FieldError("پرداخت‌کننده را انتخاب کنید.")
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-            Text("افراد سهیم", style = MaterialTheme.typography.titleMedium)
-            if (group.members.isEmpty()) Text("برای انتخاب افراد، ابتدا عضو اضافه کنید.")
-            group.members.forEach { member ->
-                val selected = member.id in participantIds
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .toggleable(value = selected, role = Role.Checkbox, onValueChange = { include ->
-                            participantIds = ArrayList(
-                                if (include) participantIds + member.id else participantIds - member.id
+    ExpensePage(
+        title = "Add expense",
+        onBack = onBack,
+        action = {
+            PrimaryButton(
+                text = "Save expense",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    submitted = true
+                    if (title.isNotBlank() && amountError == null && amount != null &&
+                        payer != null && participants.isNotEmpty()
+                    ) {
+                        GroupStore.addExpense(
+                            groupId,
+                            Expense(
+                                title = title.trim(),
+                                amount = amount,
+                                paidById = payer.id,
+                                participantIds = participants.map { it.id }
                             )
-                        })
-                        .padding(vertical = Dimens.spacingSm),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(checked = selected, onCheckedChange = null)
-                    Text(member.name)
-                }
-            }
-            if (submitted && participants.isEmpty()) FieldError("حداقل یک نفر را انتخاب کنید.")
-        }
-        PrimaryButton(
-            text = "ثبت",
-            onClick = {
-                submitted = true
-                if (title.isNotBlank() && amountError == null && amount != null &&
-                    payer != null && participants.isNotEmpty()
-                ) {
-                    GroupStore.addExpense(
-                        group.id,
-                        Expense(
-                            title = title.trim(),
-                            amount = amount,
-                            paidById = payer.id,
-                            participantIds = participants.map { it.id }
                         )
-                    )
-                    title = ""
-                    amountText = ""
-                    payerId = null
-                    participantIds = arrayListOf()
-                    submitted = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun FieldError(message: String) {
-    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-}
-
-@Composable
-private fun GroupReceipt(group: Group, total: Long) {
-    val numbers = NumberFormat.getIntegerInstance(Locale.forLanguageTag("fa-IR"))
-    val names = group.members.associate { it.id to it.name }
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(Dimens.spacingMd),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
-        ) {
-            Text("رسید گروه", style = MaterialTheme.typography.titleLarge)
-            if (group.expenses.isEmpty()) {
-                Text("هنوز هزینه‌ای ثبت نشده است.")
-            } else {
-                group.expenses.forEach { expense ->
-                    Text("${expense.title} • ${numbers.format(expense.amount)} تومان")
-                    names[expense.paidById]?.let { Text("پرداخت‌کننده: $it") }
-                }
-            }
-            Text("جمع هزینه‌ها: ${numbers.format(total)} تومان", style = MaterialTheme.typography.titleMedium)
-            if (group.expenses.isNotEmpty()) {
-                HorizontalDivider()
-                val transfers = SettlementCalculator.calculateTransfers(group.members, group.expenses)
-                if (transfers.isEmpty()) {
-                    Text("بدهی برای تسویه وجود ندارد.")
-                } else {
-                    transfers.forEach { transfer ->
-                        val from = names.getValue(transfer.fromId)
-                        val to = names.getValue(transfer.toId)
-                        Text("$from به $to ${numbers.format(transfer.amount)} تومان بدهد.")
+                        onSaved()
                     }
                 }
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)) {
+            Text(group.name, style = MaterialTheme.typography.titleMedium)
+            ExpenseField(if (submitted && title.isBlank()) "Enter an expense title." else null) {
+                TextInput("Expense title", title, onValueChange = { title = it })
+            }
+            ExpenseField(if (submitted) amountError else null) {
+                NumberInput("Amount (tomans)", amountText, onValueChange = { amountText = it })
+            }
+            ExpenseField(if (submitted && payer == null) "Select who paid." else null) {
+                SelectInput(
+                    label = "Payer",
+                    options = payerOptions.keys.toList(),
+                    selectedOption = selectedPayer,
+                    onOptionSelected = { payerId = payerOptions[it] },
+                    enabled = payerOptions.isNotEmpty()
+                )
+            }
+
+            val participantsError = submitted && participants.isEmpty()
+            Column(Modifier.padding(top = Dimens.spacingXs)) {
+                Text("Split among", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Split equally among selected members.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = Dimens.spacingXs)
+                )
+                group.members.forEach { member ->
+                    val checked = member.id in participantIds
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(min = Dimens.ButtonHeight)
+                            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { include ->
+                                participantIds = ArrayList(
+                                    if (include) participantIds + member.id else participantIds - member.id
+                                )
+                            }),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingMd),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val colors = MaterialTheme.colorScheme
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(
+                                uncheckedColor = if (participantsError) colors.error else colors.onSurfaceVariant
+                            )
+                        )
+                        Text(member.name, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                if (participantsError) FieldError("Select at least one participant.")
+            }
+
+            val memberError = if (memberSubmitted && memberName.isBlank()) {
+                "Enter a name to add a member."
+            } else {
+                null
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = Dimens.spacingSm),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(Modifier.weight(1f)) {
+                    ExpenseField(memberError) {
+                        TextInput("Member name", memberName, onValueChange = { memberName = it })
+                    }
+                }
+                SecondaryButton(
+                    text = "Add member",
+                    modifier = Modifier.padding(top = Dimens.spacingSm),
+                    onClick = {
+                        memberSubmitted = true
+                        if (memberName.isNotBlank()) {
+                            GroupStore.addMember(groupId, memberName.trim())
+                            memberName = ""
+                            memberSubmitted = false
+                        }
+                    }
+                )
             }
         }
     }
 }
+
+@Composable
+private fun ExpenseField(error: String?, content: @Composable () -> Unit) {
+    if (error == null) {
+        content()
+    } else {
+        val colors = MaterialTheme.colorScheme
+        MaterialTheme(
+            colorScheme = colors.copy(
+                primary = colors.error,
+                outline = colors.error,
+                onSurfaceVariant = colors.error
+            ),
+            content = content
+        )
+        FieldError(error, Modifier.padding(start = Dimens.spacingMd, top = Dimens.spacingXs))
+    }
+}
+
+@Composable
+private fun FieldError(message: String, modifier: Modifier = Modifier) {
+    Text(
+        message,
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExpensePage(
+    title: String,
+    onBack: () -> Unit,
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Scaffold(
+        containerColor = colors.surface,
+        topBar = {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface)
+            )
+        },
+        bottomBar = {
+            if (action != null) {
+                Surface(color = colors.surface) {
+                    Column(
+                        Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+                            .padding(horizontal = Dimens.ScreenPadding, vertical = Dimens.spacingSm)
+                    ) { action() }
+                }
+            }
+        }
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                .verticalScroll(rememberScrollState()).padding(Dimens.ScreenPadding)
+        ) { content() }
+    }
+}
+
+@Composable
+private fun GroupReceipt(group: Group) {
+    val total = group.expenses.sumOf { it.amount }
+    val names = group.members.associate { it.id to it.name }
+    val transfers = SettlementCalculator.calculateTransfers(group.members, group.expenses)
+    val colors = MaterialTheme.colorScheme
+    val styles = MaterialTheme.typography
+
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingLg)) {
+        Surface(
+            color = colors.secondaryContainer,
+            contentColor = colors.onSecondaryContainer,
+            shape = RoundedCornerShape(Dimens.CornerRadius)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(Dimens.spacingMd),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)
+            ) {
+                Text(group.name, style = styles.titleMedium)
+                Text("Total spent", style = styles.bodyMedium)
+                Text(tomans(total), style = styles.titleLarge)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.ListItemSpacing)) {
+            Text("Expenses", style = styles.titleMedium)
+            if (group.expenses.isEmpty()) Text("No expenses yet.", style = styles.bodyMedium)
+            group.expenses.forEach { expense ->
+                val count = expense.participantIds.size
+                val participants = if (count == 1) "1 participant" else "$count participants"
+                ReceiptRow(
+                    title = expense.title,
+                    subtitle = "Paid by ${names.getValue(expense.paidById)} · $participants",
+                    amount = tomans(expense.amount),
+                    amountColor = colors.onSurfaceVariant
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.ListItemSpacing)) {
+            Text("Who pays whom", style = styles.titleMedium)
+            Text("Payments that settle all balances.", style = styles.bodyMedium)
+            if (transfers.isEmpty()) Text("There are no payments to settle.", style = styles.bodyMedium)
+            transfers.forEach { transfer ->
+                ReceiptRow(
+                    title = "${names.getValue(transfer.fromId)} pays ${names.getValue(transfer.toId)}",
+                    amount = tomans(transfer.amount),
+                    amountColor = colors.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptRow(title: String, amount: String, amountColor: Color, subtitle: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    val styles = MaterialTheme.typography
+    Surface(color = colors.surfaceVariant, shape = RoundedCornerShape(Dimens.CornerRadius)) {
+        Row(
+            Modifier.fillMaxWidth().padding(Dimens.spacingSm),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = if (subtitle == null) styles.bodyLarge else styles.titleMedium)
+                if (subtitle != null) {
+                    Text(subtitle, style = styles.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            Text(amount, Modifier.weight(0.65f), color = amountColor,
+                style = styles.bodyMedium, textAlign = TextAlign.End)
+        }
+    }
+}
+
+private fun tomans(amount: Long) = "${NumberFormat.getIntegerInstance(Locale.US).format(amount)} tomans"
